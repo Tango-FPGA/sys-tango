@@ -93,7 +93,9 @@
 //  cmd 0x18 SET_DECODE 01 18 port mode rid_en rid_val min_len count (count x 5 bytes of a 36-bit table entry): staged, applied 8 clocks
 //                      after CSN rises; the port's engine is held from the first byte until 10 clocks after.  An incomplete table = mode 0.
 //  cmd 0x19 DECODE_STATUS 01 19 port: b3 D1, b4 0, b5 mode, b6 count, b7 {desc rdy, live-and-owned, hold, busy}, b8 transfers accepted, b9 64.
-//  cmd 0x1A PAD_CTRL   01 1A bits: bit0 ext events (HID interrupt also on live / descriptors-ready changes), bit1 swap the core's joystick words.
+//  cmd 0x1A PAD_CTRL   01 1A bits: bit0 ext events (HID interrupt also on live / descriptors-ready changes), bit1 swap the core's joystick words,
+//                      bit2 1 = do not mask the Start+Select menu chord from the core's words, nor hold a button that is down when the OSD
+//                      closes (tango_ds4_joy chord_off, tango_io hold_off); 0, and after a link reset, = both on.
 // ---- OSD target 2: Tango (replaces the Companion's OSD target; README "Features") ----------
 //  0x01 ENABLE b2 bit0 | 0x02 WRITE ignored (no 128x64 buffer) | 0x10 CAPS bytes 3..15
 //  | 0x11 GEOMETRY | 0x12 PALETTE | 0x13 ATLAS | 0x14 GLYPHS | 0x15 ROWS | 0x16 SWAP
@@ -153,6 +155,7 @@ module tango_link #(
     output wire [1:0]      tmode,               // a table (or quiet) is in force and not being written
     output reg             ext_en = 1'b0,       // PAD_CTRL bit0
     output reg             pad_swap = 1'b0,     // PAD_CTRL bit1
+    output reg             pad_nomask = 1'b0,   // PAD_CTRL bit2
     output reg  [10:0]     ps2_key = 11'd0,     // MiSTer ps2_key (hps_io.sv 258-310), from HID KEYBOARD (1)
     // block device (tango_sd; README "The core interface"): the core's posted block request, the sector buffers
     input  wire [38:0]     sd_req,              // {seq, valid, write, drive[3:0], lba[31:0]}, clk domain
@@ -990,7 +993,7 @@ module tango_link #(
             stage_busy <= 1'b0;
             padmap1 <= DEFAULT_PADMAP; padmap2 <= DEFAULT_PADMAP; pm_dirty <= 1'b0; rp_chg <= 2'b00;
             cm_hold <= 2'b00; cm_ok <= 2'b00; cm_mode[0] <= 2'd0; cm_mode[1] <= 2'd0; sd_dirty <= 1'b0; sd_rel <= 1'b0;
-            ext_en <= 1'b0; pad_swap <= 1'b0; dsel <= 2'd0; ds_off <= 11'd0; dsc_cnt <= 1'b0; sd_xfers <= 8'd0;
+            ext_en <= 1'b0; pad_swap <= 1'b0; pad_nomask <= 1'b0; dsel <= 2'd0; ds_off <= 11'd0; dsc_cnt <= 1'b0; sd_xfers <= 8'd0;
         end else if (rx_stb) begin
             if (f_hid_dsc && (n5 || dsc_cnt)) begin dsc_cnt <= 1'b1; ds_got <= ds_got + 11'd1; end   // DESCRIPTOR: data bytes clocked (from byte 7)
             if (i0) begin tgt <= rx_byte; rq <= rq_of(rx_byte, cmd); end
@@ -1061,7 +1064,7 @@ module tango_link #(
                 end
             end
             else if (f_hid_pc) begin                            // PAD_CTRL bits
-                if (n0) begin ext_en <= rx_byte[0]; pad_swap <= rx_byte[1]; end
+                if (n0) begin ext_en <= rx_byte[0]; pad_swap <= rx_byte[1]; pad_nomask <= rx_byte[2]; end
             end
             // SDC
             else if (f_sdc_ins) begin                           // INSERTED / INS_LARGE (sdc.c 630-660)

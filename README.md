@@ -1,6 +1,6 @@
 # sys-tango -- the Tango framework
 
-**Version 2026-11-24** (date code `20261124`)
+**Version 2026-12-02** (date code `20261202`)
 
 sys-tango is the framework every Tango core is built on: a MiSTer-style `sys/` for the
 **Sipeed Tang Console 138K**. A core mounts this repository as a git submodule at `sys/` and keeps its own code beside
@@ -408,6 +408,14 @@ a pad's buttons count only after its reports have once read as all released.
 The firmware's menu reads the pads, "Define buttons" maps any pad button to any core button, and the firmware can
 swap the two ports' joystick words (MiSTer's joyswap). `joystick_0` is the pad on USB-A2, `joystick_1` the pad on
 USB-A1. Hubs are not supported.
+
+**The menu chord stays out of the core.** The firmware opens its menu on Start and Select pressed together. While both
+are down, and until both are up again, the framework clears those two buttons from the core's joystick words, so the
+chord does not add a credit or start a game on a core that puts Coin or Start there; the firmware still sees them. A
+button pressed alone reaches the core at once; a chord made one button at a time passes the first button until the
+second goes down. A button that is down when the menu closes stays released for the core until it is let go and
+pressed again (as on MiSTer). The firmware turns both off (PAD_CTRL bit 2) when a pad's menu button is not Start and
+Select.
 
 ## The shared SDRAM controller
 

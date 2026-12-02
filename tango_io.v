@@ -9,7 +9,11 @@
 //   joystick_0/1 [31:0]  hps_io.sv 41-42: bit 0 right, 1 left, 2 down, 3 up, then the core's
 //                        buttons -- here A B X Y L R Select Start (bits 4-11), 12-31 zero.
 //                        joystick_0 = the pad on USB-A2, joystick_1 = USB-A1.  Both read 0
-//                        while the OSD is shown (menu input never reaches the core).
+//                        while the OSD is shown (menu input never reaches the core), and a
+//                        button held when the OSD closes stays 0 until it is released and
+//                        pressed again (MiSTer clears its key states while the OSD is visible:
+//                        Main_MiSTer input.cpp, the !grabbed || user_io_osd_is_visible() block).
+//                        hold_off = 1 (PAD_CTRL bit 2) turns that hold off.
 //   status [127:0]       hps_io.sv 119, 469-481: the option word, set by SYS 0x10 SET_STATUS.
 //   status_menumask[15:0] hps_io.sv 122, 522: from the core, read by SYS 0x11 GET_MENUMASK.
 //   ioctl_download / index / wr / addr / dout, ioctl_wait   hps_io.sv 146-157, 618-705:
@@ -30,6 +34,7 @@ module tango_io (
     input  wire         clk_pix,
     input  wire [31:0]  joy_a2, joy_a1,     // pads through the core map (SET_PADMAP), MiSTer order
     input  wire         osd_shown,
+    input  wire         hold_off,           // PAD_CTRL bit 2: 1 = no hold after the OSD closes
     input  wire [127:0] status_l,           // link: SET_STATUS word, stable between toggles
     input  wire         status_tog,
     output wire [15:0]  menumask_l,         // to the link
@@ -76,8 +81,15 @@ module tango_io (
 `endif
 );
     // ---- pads (gated while the OSD is open), clk_pix -> clk_sys
-    reg [63:0] jp = 64'd0;
-    always @(posedge clk_pix) jp <= osd_shown ? 64'd0 : {joy_a1, joy_a2};
+    // hmask: while the OSD is shown it follows the pads, so it holds what was down when it closed; after that a bit
+    // clears when its button is released.  Taken while shown (not on the falling edge), so the closing clock passes nothing.
+    wire [63:0] jcur = {joy_a1, joy_a2};
+    reg  [63:0] hmask = 64'd0;
+    reg  [63:0] jp = 64'd0;
+    always @(posedge clk_pix) begin
+        hmask <= hold_off ? 64'd0 : osd_shown ? jcur : (hmask & jcur);
+        jp    <= osd_shown ? 64'd0 : (jcur & ~(hold_off ? 64'd0 : hmask));
+    end
     tango_cdc_word #(.W(11)) u_ps2 (.clk_a(clk_pix), .din(ps2_key_pix), .clk_b(clk_sys), .dout(ps2_key));
     reg osd_s0 = 1'b0;
     always @(posedge clk_sys) begin osd_s0 <= osd_shown; osd_status <= osd_s0; end

@@ -687,7 +687,7 @@ module tango_sys #(
         .len_dev1(ldev1), .len_dev2(ldev2), .desc_trunc1(dtr1), .desc_trunc2(dtr2),
         .ds_ra(ds_ra), .ds1_rd(ds_rd1), .ds2_rd(ds_rd2), .eng_busy({ebusy2, ebusy1}),
         .tw_we1(tw_we1), .tw_we2(tw_we2), .tw_addr(tw_addr), .tw_din(tw_din), .cfg1(pcfg1), .cfg2(pcfg2), .tmode(ptmode),
-        .ext_en(), .pad_swap(pad_swap),
+        .ext_en(), .pad_swap(pad_swap), .pad_nomask(pad_nomask),
         .at_we(at_we), .at_wa(at_wa), .at_wd(at_wd),
         .gl_we(gl_we), .gl_wa(gl_wa), .gl_wd(gl_wd),
         .rt_we(rt_we), .rt_wa(rt_wa), .rt_wd(rt_wd),
@@ -773,7 +773,7 @@ module tango_sys #(
     wire rdy1, rdy2;  wire [8:0] lcfg1, lcfg2;  wire [10:0] lrpt1, lrpt2;  wire [7:0] ldev1, ldev2;  wire [1:0] dtr1, dtr2;
     wire [10:0] ds_ra;  wire [7:0] ds_rd1, ds_rd2;
     wire [31:0] eraw1, eraw2;  wire etog1, etog2, ebusy1, ebusy2;
-    wire tw_we1, tw_we2;  wire [5:0] tw_addr;  wire [35:0] tw_din;  wire [26:0] pcfg1, pcfg2;  wire [1:0] ptmode;  wire pad_swap;
+    wire tw_we1, tw_we2;  wire [5:0] tw_addr;  wire [35:0] tw_din;  wire [26:0] pcfg1, pcfg2;  wire [1:0] ptmode;  wire pad_swap, pad_nomask;
     wire l1, l2;  wire [127:0] grep1, grep2;  wire [7:0] glen1, glen2;  wire [15:0] gver1, gver2;
     wire [15:0] uvid1, upid1, uvid2, upid2;         // clk48, GET_DESCRIPTOR(DEVICE)
     wire [1:0]  ukind1, ukind2;                     // clk48, GET_DESCRIPTOR(CONFIGURATION): pad / keyboard / other
@@ -806,12 +806,12 @@ module tango_sys #(
     wire [1:0]  k1, k2;  wire [63:0] kb1, kb2;  wire [10:0] ps2_key_pix;
     tango_ds4_joy u_j1 (.clk(clk_pix), .rst(rst_pix), .rpt(rpt1), .rpt_tog(tg1), .rpt_valid(v1),
         .vid_in(uvid1), .pid_in(upid1), .kind_in(ukind1), .padmap(pm1),
-        .rpt16_in(r16_1), .rpt_len_in(rl1), .rpt2_tog(t2g1), .rpt2_valid(v21), .ver_in(ver_u1), .traw_in(eraw1), .traw_tog(etog1), .tmode(ptmode[0]),
+        .rpt16_in(r16_1), .rpt_len_in(rl1), .rpt2_tog(t2g1), .rpt2_valid(v21), .ver_in(ver_u1), .traw_in(eraw1), .traw_tog(etog1), .tmode(ptmode[0]), .chord_off(pad_nomask),
         .joy(j1), .core(c1), .raw(r1), .vid(vid1), .pid(pid1), .kind(k1), .kbd(kb1), .present(p1),
         .rep16(grep1), .rep_len(glen1), .ver(gver1), .live(l1));
     tango_ds4_joy u_j2 (.clk(clk_pix), .rst(rst_pix), .rpt(rpt2), .rpt_tog(tg2), .rpt_valid(v2),
         .vid_in(uvid2), .pid_in(upid2), .kind_in(ukind2), .padmap(pm2),
-        .rpt16_in(r16_2), .rpt_len_in(rl2), .rpt2_tog(t2g2), .rpt2_valid(v22), .ver_in(ver_u2), .traw_in(eraw2), .traw_tog(etog2), .tmode(ptmode[1]),
+        .rpt16_in(r16_2), .rpt_len_in(rl2), .rpt2_tog(t2g2), .rpt2_valid(v22), .ver_in(ver_u2), .traw_in(eraw2), .traw_tog(etog2), .tmode(ptmode[1]), .chord_off(pad_nomask),
         .joy(j2), .core(c2), .raw(r2), .vid(vid2), .pid(pid2), .kind(k2), .kbd(kb2), .present(p2),
         .rep16(grep2), .rep_len(glen2), .ver(gver2), .live(l2));
     reg [15:0] joy_r = 16'd0;
@@ -929,7 +929,7 @@ module tango_sys #(
         .slot_tog(h_slot), .lost());
 `endif
     tango_io u_io (
-        .clk_pix(clk_pix), .joy_a2(pad_swap ? c1 : c2), .joy_a1(pad_swap ? c2 : c1), .osd_shown(osd_shown),   // PAD_CTRL bit1: MiSTer's joyswap
+        .clk_pix(clk_pix), .joy_a2(pad_swap ? c1 : c2), .joy_a1(pad_swap ? c2 : c1), .osd_shown(osd_shown), .hold_off(pad_nomask),   // PAD_CTRL bit1: MiSTer's joyswap; bit2: no chord mask, no hold
         .status_l(status_l), .status_tog(status_tog), .menumask_l(menumask_l),
         .dl_we(dl_we), .dl_wd(dl_wd), .dl_free(dl_free),
         .clk_sys(clk_sys), .joystick_0(joystick_0), .joystick_1(joystick_1),

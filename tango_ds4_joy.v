@@ -40,6 +40,13 @@
 //           map are computed from it, and the arm-after-quiet rule judges bits 17:0 only and gives up after ~1.8 s.  tmode = 0 is the code above,
 //           unchanged: the DS4 path, the power-up default and every old firmware's behaviour.
 //   rep16/rep_len/ver/live  the last report of 1 byte or more (REPORT2), bcdDevice, and "a report stream is live" (independent of arming).
+// MENU CHORD MASK: the firmware opens the OSD on Start+Select (raw bit 13 options + raw bit 12 share in both paths: rw_ds4 below and
+//   the engine's word, whose menu bits dflt_t takes from traw_q[13]/[12]; joy bits 11/10).  While both are down, and after that until
+//   both are up again, those two raw bits are cleared from the word the core map reads, so the chord never reaches `core`.  The mask
+//   is the latch OR the chord itself, so the first clock of the chord is masked too.  joy, raw and the arm-after-quiet test keep the
+//   unmasked word (the firmware's combo, Define buttons and the launcher read them).  A button pressed alone reaches the core at once;
+//   a chord made one button at a time passes the first button until the second goes down.  chord_off = 1 (PAD_CTRL bit 2, clk
+//   domain) turns the mask off: `core` is then the unmasked map, as before.
 //==============================================================================
 `default_nettype none
 module tango_ds4_joy #(
@@ -62,6 +69,7 @@ module tango_ds4_joy #(
     input  wire [31:0]  traw_in,         // clk48: tango_pad_decode's raw word
     input  wire         traw_tog,
     input  wire         tmode,           // clk domain: a table (or quiet) is in force for this port
+    input  wire         chord_off,       // clk domain (tango_link PAD_CTRL bit 2): 1 = the Start+Select chord is not masked from `core`
     output reg  [15:0] joy = 16'd0,
     output reg  [31:0] core = 32'd0,
     output reg  [31:0] raw = 32'd0,
@@ -144,11 +152,21 @@ module tango_ds4_joy #(
     wire [31:0] rw = tmode ? traw_q : rw_ds4;
     wire [15:0] dflt_s = tmode ? dflt_t : dflt;
     wire        valid_s = tmode ? val2_s[1] : val_s[1];
+    // menu chord mask (header): raw 12 Select = share, raw 13 Start = options
+    wire       chord_now = rw[12] & rw[13];
+    reg        chord_q = 1'b0;
+    always @(posedge clk) begin
+        if (rst || chord_off) chord_q <= 1'b0;
+        else if (chord_now) chord_q <= 1'b1;
+        else if (!rw[12] && !rw[13]) chord_q <= 1'b0;
+    end
+    wire        chord_m = !chord_off && (chord_now || chord_q);
+    wire [31:0] rw_c = chord_m ? (rw & ~32'h0000_3000) : rw;
     reg [31:0] mapped;
     integer j;
     always @(*) begin
         for (j = 0; j < 32; j = j + 1)
-            mapped[j] = (!padmap[12*j + 5] && rw[padmap[12*j +: 5]]) | (!padmap[12*j + 11] && rw[padmap[12*j + 6 +: 5]]);
+            mapped[j] = (!padmap[12*j + 5] && rw_c[padmap[12*j +: 5]]) | (!padmap[12*j + 11] && rw_c[padmap[12*j + 6 +: 5]]);
     end
     reg [4:0] quiet = 5'd0;
     reg       armed = 1'b0;
