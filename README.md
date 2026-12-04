@@ -1,6 +1,6 @@
 # sys-tango -- the Tango framework
 
-**Version 2026-12-02** (date code `20261202`)
+**Version 2026-12-04** (date code `20261204`)
 
 sys-tango is the framework every Tango core is built on: a MiSTer-style `sys/` for the
 **Sipeed Tang Console 138K**. A core mounts this repository as a git submodule at `sys/` and keeps its own code beside
@@ -324,7 +324,9 @@ option the core has no new port.
 - **`tango_ddr3.v`**: the scaler port V (`tango_ddr3_vport.v`: ascal's Avalon master, 128-bit, MiSTer's `N_DW` /
   `N_AW`), the core port C0 (`tango_ddr3_cport.v`: MiSTer's `DDRAM_*`, 64-bit Avalon with bursts, in the core's
   clock; built with `TANGO_DDRAM`) and the arbiter (`tango_ddr3_arb.v`) onto the IP's user interface, all in
-  `clk_x1`. The arbiter and the core port are pipelined to close timing at 100 MHz.
+  `clk_x1`. The arbiter and the core port are pipelined to close timing at 100 MHz; the scaler port's beat address
+  steps through a chain of instantiated ALU cells, which Gowin places on the dedicated carry path (its synthesis builds
+  that adder as LUT logic otherwise).
 - **Address map:** the scaler's buffers from `0x2000_0000` (bank 4); the core window `0x3000_0000-0x3FFF_FFFF`
   (banks 6 and 7), forced by the core port, so no core can reach the scaler's region.
 - The SDRAM is then free: a core can take it with `TANGO_SDRAM`, or keep the framework's controller for ports A/B

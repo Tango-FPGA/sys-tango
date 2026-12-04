@@ -172,6 +172,34 @@ module tango_ddr3_vport #(
     always @(posedge clk) ri_ok <= (ri_n + 2'd2) < (1 << (RB_LOG2 + 1));
     wire r_go    = q_free && sn_nz && !sp_w && rb_ok && ri_ok;
     wire one     = sa[0] || sn_one;                          // this IP word holds one beat
+    // sa[27:1] + 1 through instantiated ALU cells (ADD mode, UG303 3.3): GowinSynthesis maps this register's
+    // arithmetic forms to LUT ripples of 16-21 levels on clk_x1, a dedicated carry chain is one cell per bit.
+    // Simulation needs a behavioural model of the ALU primitive (ADD mode: SUM = I0^I1^CIN, COUT = majority).
+    wire [27:1] sa_inc;
+    wire [27:0] carry;
+    generate
+        ALU #(.ALU_MODE(0)) u_alu_1 (
+            .I0(sa[1]),
+            .I1(1'b1),
+            .I3(1'b0),
+            .CIN(1'b0),
+            .SUM(sa_inc[1]),
+            .COUT(carry[1])
+        );
+    endgenerate
+    genvar k2;
+    generate
+    for (k2 = 2; k2 <= 27; k2 = k2 + 1) begin : g_alu
+        ALU #(.ALU_MODE(0)) u_alu_k2 (
+            .I0(sa[k2]),
+            .I1(1'b0),
+            .I3(1'b0),
+            .CIN(carry[k2-1]),
+            .SUM(sa_inc[k2]),
+            .COUT(carry[k2])
+        );
+    end
+    endgenerate
     assign wq_pop = w_go;
     assign cq_pop = cq_v && !sn_nz;
     // The request's data enables (q_wdata / q_wmask / q_addr, ~320 registers) take their go from their own copies of
@@ -207,8 +235,13 @@ module tango_ddr3_vport #(
                 end else q_valid <= 1'b0;
             end
             if (w_go || r_go) begin
-                if (one) begin sa <= sa + 1'b1; sn <= sn_m1; sn_nz <= (sn_m1 != 9'd0); sn_one <= (sn_m1 == 9'd1); end
-                else begin sa <= sa + 2'd2; sn <= sn_m2; sn_nz <= (sn_m2 != 9'd0); sn_one <= (sn_m2 == 9'd1); end
+                if (one) begin
+                    sn <= sn_m1; sn_nz <= (sn_m1 != 9'd0); sn_one <= (sn_m1 == 9'd1);
+                end else begin
+                    sn <= sn_m2; sn_nz <= (sn_m2 != 9'd0); sn_one <= (sn_m2 == 9'd1);
+                end
+                sa[27:1] <= ((sa[0] || !sn_one) ? sa_inc[27:1] : sa[27:1]);
+                sa[0] <= (~sa[0] & sn_one);
             end else if (cq_pop) begin
                 sp_w <= cq_q[36]; sa <= cq_q[35:8]; sn <= {1'b0, cq_q[7:0]};
                 sn_nz <= (cq_q[7:0] != 8'd0); sn_one <= (cq_q[7:0] == 8'd1);
